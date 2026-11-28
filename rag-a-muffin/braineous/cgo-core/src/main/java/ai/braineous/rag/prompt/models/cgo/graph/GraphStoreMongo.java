@@ -11,9 +11,13 @@ import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.client.model.ReplaceOptions;
 import org.bson.Document;
+import org.bson.conversions.Bson;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,6 +26,7 @@ public class GraphStoreMongo implements GraphStore {
     public static final String DEFAULT_DB_NAME = "cgo";
     public static final String DEFAULT_NODE_COLLECTION_NAME = "cgo_nodes";
     public static final String DEFAULT_EDGE_COLLECTION_NAME = "cgo_edges";
+    public static final String DEFAULT_OBSERVABILITY_COLLECTION_NAME = "cgo_edges_observability";
 
     private static final String FIELD_FACT_ID = "factId";
     private static final String FIELD_EDGE_ID = "edgeId";
@@ -150,12 +155,30 @@ public class GraphStoreMongo implements GraphStore {
 
         // remove edges where this fact applies
         MongoCollection<Document> edgeCol = getEdgeCollection();
-        edgeCol.deleteMany(
-                Filters.or(
-                        Filters.eq("fromFactId", id),
-                        Filters.eq("toFactId", id)
-                )
+        Bson incidentFilter = Filters.or(
+                Filters.eq("fromFactId", id),
+                Filters.eq("toFactId", id)
         );
+
+        List<Document> incidentEdges = new ArrayList<Document>();
+        try {
+            for (Document incident : edgeCol.find(incidentFilter)) {
+                incidentEdges.add(incident);
+            }
+        } catch (RuntimeException exception) {
+            // best-effort capture for observability; delete remains authoritative
+        }
+
+        edgeCol.deleteMany(incidentFilter);
+
+        for (Document incident : incidentEdges) {
+            this.appendEdgeObservability(
+                    incident.getString(FIELD_EDGE_ID),
+                    incident.getString("fromFactId"),
+                    incident.getString("toFactId"),
+                    "REMOVE"
+            );
+        }
 
         // remove node
         MongoCollection<Document> nodeCol = getNodeCollection();
@@ -207,6 +230,13 @@ public class GraphStoreMongo implements GraphStore {
                 Filters.eq(FIELD_EDGE_ID, edgeId),
                 doc,
                 new ReplaceOptions().upsert(true)
+        );
+
+        this.appendEdgeObservability(
+                edgeId,
+                toPersist.getFromFactId(),
+                toPersist.getToFactId(),
+                existing == null ? "ADD" : "UPDATE"
         );
     }
 
@@ -346,6 +376,29 @@ public class GraphStoreMongo implements GraphStore {
     private MongoCollection<Document> getEdgeCollection() {
         MongoDatabase db = mongoClient.getDatabase(dbName);
         return db.getCollection(edgeCollectionName);
+    }
+
+    private MongoCollection<Document> getObservabilityCollection() {
+        MongoDatabase db = mongoClient.getDatabase(dbName);
+        return db.getCollection(DEFAULT_OBSERVABILITY_COLLECTION_NAME);
+    }
+
+    private void appendEdgeObservability(
+            String edgeId,
+            String fromFactId,
+            String toFactId,
+            String operation) {
+        try {
+            Document observabilityDoc = new Document();
+            observabilityDoc.put("edgeId", edgeId);
+            observabilityDoc.put("fromFactId", fromFactId);
+            observabilityDoc.put("toFactId", toFactId);
+            observabilityDoc.put("operation", operation);
+            observabilityDoc.put("observedAt", Instant.now().toString());
+            getObservabilityCollection().insertOne(observabilityDoc);
+        } catch (RuntimeException exception) {
+            // best-effort: primary edge write remains authoritative
+        }
     }
 
     private void ensureIndexes() {
