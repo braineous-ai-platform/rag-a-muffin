@@ -16,6 +16,8 @@ import java.util.List;
 import static com.mongodb.client.model.Filters.eq;
 import com.mongodb.client.MongoClients;
 
+import ai.braineous.cgo.config.CGOSystemConfig;
+
 public class MongoHistoryStore implements Store {
 
     public static final String DEFAULT_DB_NAME = "cgo";
@@ -29,8 +31,7 @@ public class MongoHistoryStore implements Store {
         this.dbName = DEFAULT_DB_NAME;
         this.collectionName = DEFAULT_COLLECTION_NAME;
 
-        // TEMP hardcode for IT/local. Refactor back into pipeline.json later.
-        String connectionString = "mongodb://localhost:27017";
+        String connectionString = CGOSystemConfig.resolveMongoDBUri();
 
         this.mongoClient = MongoClients.create(connectionString);
     }

@@ -1,5 +1,6 @@
 package ai.braineous.cgo.history;
 
+import ai.braineous.cgo.config.CGOSystemConfig;
 import ai.braineous.rag.prompt.cgo.api.GraphContext;
 import ai.braineous.rag.prompt.cgo.api.Meta;
 import ai.braineous.rag.prompt.cgo.api.QueryExecution;
@@ -9,18 +10,37 @@ import ai.braineous.rag.prompt.cgo.query.QueryTask;
 import ai.braineous.rag.prompt.observe.Console;
 import com.google.gson.JsonObject;
 import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoCollection;
+import io.quarkus.test.common.DevServicesContext;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import org.bson.Document;
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.eclipse.microprofile.config.ConfigValue;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.mongodb.client.model.Filters.eq;
 
 @QuarkusTest
 public class MongoHistoryStoreIT {
 
     @Inject
     MongoClient mongoClient;
+
+    @ConfigProperty(name = "quarkus.mongodb.connection-string")
+    Optional<String> quarkusMongoConnectionString;
+
+    DevServicesContext devServicesContext;
 
 
 
@@ -475,6 +495,67 @@ public class MongoHistoryStoreIT {
         org.junit.jupiter.api.Assertions.assertEquals(null, store.findLatest("Flight:F9999"));
     }
 
+    @Test
+    void noArgConstructor_honorsConfiguredMongoUri() throws Exception {
+        Console.log("IT", "MongoHistoryStoreIT.noArgConstructor_honorsConfiguredMongoUri");
+
+        String previousUri = System.getProperty("cgo.mongodb.uri");
+        MongoClient verifyClient = null;
+        MongoHistoryStore store = null;
+        String isolatedUri = null;
+        String queryKind = null;
+
+        try {
+            this.assertNoArgConstructorUsesConfiguredUri();
+
+            isolatedUri = this.requireDevServicesMongoUri();
+            org.junit.jupiter.api.Assertions.assertFalse(isolatedUri.contains(":27017"));
+            org.junit.jupiter.api.Assertions.assertFalse(isolatedUri.contains(":27018"));
+            org.junit.jupiter.api.Assertions.assertFalse(isolatedUri.contains(":27019"));
+
+            System.setProperty("cgo.mongodb.uri", isolatedUri);
+            String resolved = CGOSystemConfig.resolveMongoDBUri();
+            org.junit.jupiter.api.Assertions.assertEquals(isolatedUri, resolved);
+            org.junit.jupiter.api.Assertions.assertFalse(resolved.contains(":27017"));
+            org.junit.jupiter.api.Assertions.assertFalse(resolved.contains(":27018"));
+            org.junit.jupiter.api.Assertions.assertFalse(resolved.contains(":27019"));
+
+            String marker = UUID.randomUUID().toString();
+            queryKind = "IT_NOARG_URI_" + marker;
+            String factId = "Flight:NOARG-" + marker;
+            HistoryRecord record = this.newUniqueRecord(queryKind, factId);
+
+            store = new MongoHistoryStore();
+            store.addRecord(record);
+
+            verifyClient = MongoClients.create(isolatedUri);
+            MongoCollection<Document> collection =
+                    verifyClient.getDatabase("cgo").getCollection("history_store");
+            Document found = collection.find(eq("queryKind", queryKind)).first();
+
+            org.junit.jupiter.api.Assertions.assertNotNull(found);
+            org.junit.jupiter.api.Assertions.assertEquals(queryKind, found.getString("queryKind"));
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    1L,
+                    collection.countDocuments(eq("queryKind", queryKind)));
+            org.junit.jupiter.api.Assertions.assertTrue(found.toJson().contains(factId));
+        } finally {
+            try {
+                this.deleteTestRecord(verifyClient, isolatedUri, queryKind);
+            } finally {
+                if (verifyClient != null) {
+                    verifyClient.close();
+                }
+                this.closeStoreClient(store);
+                if (previousUri == null) {
+                    System.clearProperty("cgo.mongodb.uri");
+                } else {
+                    System.setProperty("cgo.mongodb.uri", previousUri);
+                }
+            }
+        }
+    }
+
     ///---------------------
     private HistoryRecord newRecord(String queryKind) {
 
@@ -491,6 +572,100 @@ public class MongoHistoryStoreIT {
         return new HistoryRecord(exec, null);
     }
 
+    private HistoryRecord newUniqueRecord(String queryKind, String factId) {
+        Meta meta = new Meta("v1", queryKind, "IT");
+        GraphContext ctx = new GraphContext(java.util.Map.of());
+        ValidateTask task = new ValidateTask("IT task", factId);
+        QueryRequest<ValidateTask> req = new QueryRequest<ValidateTask>(meta, ctx, task);
+        QueryExecution<ValidateTask> exec = new QueryExecution<ValidateTask>(req);
+        return new HistoryRecord(exec, null);
+    }
+
+    private void assertNoArgConstructorUsesConfiguredUri() throws Exception {
+        java.io.InputStream in = MongoHistoryStore.class.getResourceAsStream("MongoHistoryStore.class");
+        org.junit.jupiter.api.Assertions.assertNotNull(in);
+        byte[] bytes = in.readAllBytes();
+        in.close();
+        String classBytes = new String(bytes, StandardCharsets.ISO_8859_1);
+        org.junit.jupiter.api.Assertions.assertTrue(classBytes.contains("CGOSystemConfig"));
+        org.junit.jupiter.api.Assertions.assertTrue(classBytes.contains("resolveMongoDBUri"));
+        org.junit.jupiter.api.Assertions.assertFalse(classBytes.contains("mongodb://localhost:27017"));
+    }
+
+    private String requireDevServicesMongoUri() {
+        org.junit.jupiter.api.Assertions.assertNotNull(this.devServicesContext);
+        Map<String, String> devServicesProperties = this.devServicesContext.devServicesProperties();
+        org.junit.jupiter.api.Assertions.assertNotNull(devServicesProperties);
+
+        String devServicesUri = devServicesProperties.get("quarkus.mongodb.connection-string");
+        org.junit.jupiter.api.Assertions.assertNotNull(devServicesUri);
+        devServicesUri = devServicesUri.trim();
+        org.junit.jupiter.api.Assertions.assertFalse(devServicesUri.isEmpty());
+
+        org.junit.jupiter.api.Assertions.assertTrue(this.quarkusMongoConnectionString.isPresent());
+        String configuredUri = this.quarkusMongoConnectionString.get().trim();
+        org.junit.jupiter.api.Assertions.assertFalse(configuredUri.isEmpty());
+
+        ConfigValue connectionString =
+                ConfigProvider.getConfig().getConfigValue("quarkus.mongodb.connection-string");
+        org.junit.jupiter.api.Assertions.assertEquals(configuredUri, connectionString.getValue());
+        org.junit.jupiter.api.Assertions.assertEquals(configuredUri, devServicesUri);
+
+        Console.log(
+                "IT",
+                "MongoHistoryStoreIT Dev Services MongoDB"
+                        + " connection-string=" + devServicesUri
+                        + " configuredUri=" + configuredUri
+                        + " configSource=" + connectionString.getSourceName());
+        return configuredUri;
+    }
+
+    private void deleteTestRecord(
+            MongoClient verifyClient,
+            String isolatedUri,
+            String queryKind) {
+        if (queryKind == null || isolatedUri == null) {
+            return;
+        }
+        MongoClient cleanupClient = verifyClient;
+        boolean closeCleanupClient = false;
+        try {
+            if (cleanupClient == null) {
+                cleanupClient = MongoClients.create(isolatedUri);
+                closeCleanupClient = true;
+            }
+            MongoCollection<Document> collection =
+                    cleanupClient.getDatabase("cgo").getCollection("history_store");
+            collection.deleteMany(eq("queryKind", queryKind));
+            long remaining = collection.countDocuments(eq("queryKind", queryKind));
+            Console.log(
+                    "IT",
+                    "MongoHistoryStoreIT deleted unique history record"
+                            + " queryKind=" + queryKind
+                            + " remaining=" + remaining);
+            org.junit.jupiter.api.Assertions.assertEquals(0L, remaining);
+        } finally {
+            if (closeCleanupClient && cleanupClient != null) {
+                cleanupClient.close();
+            }
+        }
+    }
+
+    private void closeStoreClient(MongoHistoryStore store) {
+        if (store == null) {
+            return;
+        }
+        try {
+            Field field = MongoHistoryStore.class.getDeclaredField("mongoClient");
+            field.setAccessible(true);
+            Object client = field.get(store);
+            if (client instanceof MongoClient) {
+                ((MongoClient) client).close();
+            }
+        } catch (Exception ignored) {
+            // store client cleanup is best-effort
+        }
+    }
 
 }
 
