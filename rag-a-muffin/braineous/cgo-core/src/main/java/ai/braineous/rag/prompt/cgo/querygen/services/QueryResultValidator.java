@@ -5,6 +5,7 @@ import ai.braineous.rag.prompt.cgo.query.PhaseResultValidator;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 public final class QueryResultValidator implements PhaseResultValidator {
@@ -21,18 +22,35 @@ public final class QueryResultValidator implements PhaseResultValidator {
         return SUCCESS.equals(value) || FAIL.equals(value);
     }
 
+    public static String normalize(String rawResponse) {
+        if (rawResponse == null) {
+            return null;
+        }
+        String lowered = rawResponse.trim().toLowerCase(Locale.ROOT);
+        StringBuilder alphabetic = new StringBuilder();
+        int i = 0;
+        while (i < lowered.length()) {
+            char ch = lowered.charAt(i);
+            if (ch >= 'a' && ch <= 'z') {
+                alphabetic.append(ch);
+            }
+            i = i + 1;
+        }
+        return alphabetic.toString();
+    }
+
     @Override
     public ValidationResult validate(String rawResponse) {
 
-        if (rawResponse == null || rawResponse.trim().isEmpty()) {
+        String resultValue = normalize(rawResponse);
+
+        if (resultValue == null || resultValue.isEmpty()) {
             return error(
                     "queryresult.contract.empty",
                     "LLM response is empty",
                     Collections.singletonMap("rawResponse", rawResponse)
             );
         }
-
-        String resultValue = rawResponse.trim();
 
         if (!isAcceptedScalar(resultValue)) {
             Map<String, Object> metadata = new HashMap<String, Object>();

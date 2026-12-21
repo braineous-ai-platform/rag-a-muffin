@@ -114,4 +114,79 @@ public class QueryResultValidatorTest {
         Assertions.assertTrue(result.isOk());
         Assertions.assertEquals("success", result.getMetadata().get("result"));
     }
+
+    @Test
+    public void test_8() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        ValidationResult result =
+                validator.validate(" Success ");
+
+        Console.log("queryresult.lowercase.trim.success", String.valueOf(result));
+
+        Assertions.assertTrue(result.isOk());
+        Assertions.assertEquals("queryresult.contract.ok", result.getCode());
+        Assertions.assertEquals("success", result.getMetadata().get("result"));
+    }
+
+    @Test
+    public void test_9() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        ValidationResult result =
+                validator.validate("FAIL");
+
+        Console.log("queryresult.lowercase.fail", String.valueOf(result));
+
+        Assertions.assertTrue(result.isOk());
+        Assertions.assertEquals("queryresult.contract.ok", result.getCode());
+        Assertions.assertEquals("fail", result.getMetadata().get("result"));
+    }
+
+    @Test
+    public void test_10() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        ValidationResult result =
+                validator.validate("Success.");
+
+        Console.log("queryresult.punctuation.success", String.valueOf(result));
+
+        Assertions.assertTrue(result.isOk());
+        Assertions.assertEquals("queryresult.contract.ok", result.getCode());
+        Assertions.assertEquals("success", result.getMetadata().get("result"));
+    }
+
+    @Test
+    public void test_11() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        ValidationResult result =
+                validator.validate(" SUCCESS! ");
+
+        Console.log("queryresult.punctuation.trim.success", String.valueOf(result));
+
+        Assertions.assertTrue(result.isOk());
+        Assertions.assertEquals("queryresult.contract.ok", result.getCode());
+        Assertions.assertEquals("success", result.getMetadata().get("result"));
+    }
+
+    @Test
+    public void test_12() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        ValidationResult result =
+                validator.validate("FAIL.");
+
+        Console.log("queryresult.punctuation.fail", String.valueOf(result));
+
+        Assertions.assertTrue(result.isOk());
+        Assertions.assertEquals("queryresult.contract.ok", result.getCode());
+        Assertions.assertEquals("fail", result.getMetadata().get("result"));
+    }
 }

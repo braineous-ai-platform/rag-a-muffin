@@ -381,7 +381,7 @@ public class CgoQueryPipelineTests {
         );
 
         Assertions.assertNotNull(execution.getLlmResponse());
-        Assertions.assertEquals("{bad-json", execution.getLlmResponse().getRawResponse());
+        Assertions.assertEquals("badjson", execution.getLlmResponse().getRawResponse());
     }
 
     @Test

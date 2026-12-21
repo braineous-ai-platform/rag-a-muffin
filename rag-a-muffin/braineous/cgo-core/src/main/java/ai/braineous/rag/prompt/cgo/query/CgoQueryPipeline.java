@@ -140,6 +140,7 @@ public final class CgoQueryPipeline implements QueryPipeline {
         String rawResponse =
                 this.intelligenceBridge.invoke(arcInput, "{}");
         rawResponse = this.mapToJsonResponseConverter.convert(rawResponse);
+        rawResponse = QueryResultValidator.normalize(rawResponse);
 
         LLMResponse llmResponse =
                 this.createLlmResponse(request, llmQuery, rawResponse);
