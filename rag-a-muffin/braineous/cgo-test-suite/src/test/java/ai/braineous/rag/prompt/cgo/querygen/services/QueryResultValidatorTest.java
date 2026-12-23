@@ -189,4 +189,100 @@ public class QueryResultValidatorTest {
         Assertions.assertEquals("queryresult.contract.ok", result.getCode());
         Assertions.assertEquals("fail", result.getMetadata().get("result"));
     }
+
+    @Test
+    public void test_13() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        String normalized =
+                QueryResultValidator.normalize("Success.");
+        ValidationResult result =
+                validator.validate("Success.");
+
+        Console.log("queryresult.normalize.punctuation.success", normalized);
+        Console.log("queryresult.validate.punctuation.success", String.valueOf(result));
+
+        Assertions.assertEquals("success", normalized);
+        Assertions.assertTrue(result.isOk());
+        Assertions.assertEquals("queryresult.contract.ok", result.getCode());
+        Assertions.assertEquals("success", result.getMetadata().get("result"));
+    }
+
+    @Test
+    public void test_14() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        String normalized =
+                QueryResultValidator.normalize("the result is success");
+        ValidationResult result =
+                validator.validate("the result is success");
+
+        Console.log("queryresult.normalize.explanatory.success", normalized);
+        Console.log("queryresult.validate.explanatory.success", String.valueOf(result));
+
+        Assertions.assertEquals("the result is success", normalized);
+        Assertions.assertFalse(result.isOk());
+        Assertions.assertEquals("queryresult.contract.noise", result.getCode());
+        Assertions.assertEquals("the result is success", result.getMetadata().get("result"));
+    }
+
+    @Test
+    public void test_15() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        String normalized =
+                QueryResultValidator.normalize("success fail");
+        ValidationResult result =
+                validator.validate("success fail");
+
+        Console.log("queryresult.normalize.ambiguous.success.fail", normalized);
+        Console.log("queryresult.validate.ambiguous.success.fail", String.valueOf(result));
+
+        Assertions.assertEquals("success fail", normalized);
+        Assertions.assertFalse(result.isOk());
+        Assertions.assertEquals("queryresult.contract.noise", result.getCode());
+        Assertions.assertEquals("success fail", result.getMetadata().get("result"));
+    }
+
+    @Test
+    public void test_16() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        String normalized =
+                QueryResultValidator.normalize("s.u.c.c.e.s.s");
+        ValidationResult result =
+                validator.validate("s.u.c.c.e.s.s");
+
+        Console.log("queryresult.normalize.separated.letters", normalized);
+        Console.log("queryresult.validate.separated.letters", String.valueOf(result));
+
+        Assertions.assertEquals("s u c c e s s", normalized);
+        Assertions.assertFalse(result.isOk());
+        Assertions.assertEquals("queryresult.contract.noise", result.getCode());
+        Assertions.assertEquals("s u c c e s s", result.getMetadata().get("result"));
+    }
+
+    @Test
+    public void test_17() {
+        QueryResultValidator validator =
+                new QueryResultValidator();
+
+        String normalized =
+                QueryResultValidator.normalize("The inventory is available.");
+        ValidationResult result =
+                validator.validate("The inventory is available.");
+
+        Console.log("queryresult.normalize.domain.available", normalized);
+        Console.log("queryresult.validate.domain.available", String.valueOf(result));
+
+        Assertions.assertEquals("the inventory is available", normalized);
+        Assertions.assertTrue(normalized.contains("available"));
+        Assertions.assertFalse(result.isOk());
+        Assertions.assertEquals("queryresult.contract.noise", result.getCode());
+        Assertions.assertEquals("the inventory is available", result.getMetadata().get("result"));
+    }
 }

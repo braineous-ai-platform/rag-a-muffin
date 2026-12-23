@@ -381,7 +381,7 @@ public class CgoQueryPipelineTests {
         );
 
         Assertions.assertNotNull(execution.getLlmResponse());
-        Assertions.assertEquals("badjson", execution.getLlmResponse().getRawResponse());
+        Assertions.assertEquals("bad json", execution.getLlmResponse().getRawResponse());
     }
 
     @Test
@@ -836,6 +836,83 @@ public class CgoQueryPipelineTests {
         Assertions.assertFalse(returned.trim().startsWith("{"));
         Assertions.assertFalse(returned.contains("\"stream\""));
         Assertions.assertFalse(returned.contains("\"prompt\""));
+    }
+
+    @Test
+    public void test_15() {
+        QueryRequest<ValidateTask> request =
+                buildRequest();
+
+        CountingIntelligenceBridge intelligenceBridge =
+                new CountingIntelligenceBridge("The inventory is available.");
+
+        CgoQueryPipeline pipeline =
+                new CgoQueryPipeline(new PromptBuilder(), intelligenceBridge);
+
+        QueryExecution<ValidateTask> execution =
+                this.executeNexus(pipeline, request);
+
+        Console.log("pipeline.normalize.domain.raw", execution.getRawResponse());
+        Console.log("pipeline.normalize.domain.validation", String.valueOf(execution.getLlmResponseValidation()));
+
+        Assertions.assertEquals(1, intelligenceBridge.callCount);
+        Assertions.assertEquals("the inventory is available", execution.getRawResponse());
+        Assertions.assertEquals(
+                execution.getRawResponse(),
+                execution.getLlmResponse().getRawResponse());
+        Assertions.assertTrue(execution.getRawResponse().contains("available"));
+        Assertions.assertFalse(execution.isOk());
+        Assertions.assertNotNull(execution.getLlmResponseValidation());
+        Assertions.assertFalse(execution.getLlmResponseValidation().isOk());
+        Assertions.assertEquals(
+                "queryresult.contract.noise",
+                execution.getLlmResponseValidation().getCode());
+    }
+
+    @Test
+    public void test_16() {
+        QueryRequest<ValidateTask> request =
+                buildRequest();
+
+        CountingIntelligenceBridge acceptedBridge =
+                new CountingIntelligenceBridge("result=success");
+
+        CgoQueryPipeline acceptedPipeline =
+                new CgoQueryPipeline(new PromptBuilder(), acceptedBridge);
+
+        QueryExecution<ValidateTask> acceptedExecution =
+                this.executeNexus(acceptedPipeline, request);
+
+        Console.log("pipeline.contract.accepted.raw", acceptedExecution.getRawResponse());
+
+        Assertions.assertEquals(1, acceptedBridge.callCount);
+        Assertions.assertTrue(acceptedExecution.isOk());
+        Assertions.assertEquals("success", acceptedExecution.getRawResponse());
+        Assertions.assertNotNull(acceptedExecution.getLlmResponseValidation());
+        Assertions.assertTrue(acceptedExecution.getLlmResponseValidation().isOk());
+        Assertions.assertEquals(
+                "queryresult.contract.ok",
+                acceptedExecution.getLlmResponseValidation().getCode());
+
+        CountingIntelligenceBridge rejectedBridge =
+                new CountingIntelligenceBridge("{bad-json");
+
+        CgoQueryPipeline rejectedPipeline =
+                new CgoQueryPipeline(new PromptBuilder(), rejectedBridge);
+
+        QueryExecution<ValidateTask> rejectedExecution =
+                this.executeNexus(rejectedPipeline, request);
+
+        Console.log("pipeline.contract.rejected.raw", rejectedExecution.getRawResponse());
+
+        Assertions.assertEquals(1, rejectedBridge.callCount);
+        Assertions.assertFalse(rejectedExecution.isOk());
+        Assertions.assertEquals("bad json", rejectedExecution.getRawResponse());
+        Assertions.assertNotNull(rejectedExecution.getLlmResponseValidation());
+        Assertions.assertFalse(rejectedExecution.getLlmResponseValidation().isOk());
+        Assertions.assertEquals(
+                "queryresult.contract.noise",
+                rejectedExecution.getLlmResponseValidation().getCode());
     }
 
     private QueryExecution<ValidateTask> executeNexus(

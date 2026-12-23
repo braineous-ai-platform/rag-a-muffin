@@ -27,16 +27,35 @@ public final class QueryResultValidator implements PhaseResultValidator {
             return null;
         }
         String lowered = rawResponse.trim().toLowerCase(Locale.ROOT);
-        StringBuilder alphabetic = new StringBuilder();
+        StringBuilder spaced = new StringBuilder();
         int i = 0;
         while (i < lowered.length()) {
             char ch = lowered.charAt(i);
             if (ch >= 'a' && ch <= 'z') {
-                alphabetic.append(ch);
+                spaced.append(ch);
+            } else {
+                spaced.append(' ');
             }
             i = i + 1;
         }
-        return alphabetic.toString();
+
+        StringBuilder collapsed = new StringBuilder();
+        boolean inSpace = false;
+        i = 0;
+        while (i < spaced.length()) {
+            char ch = spaced.charAt(i);
+            if (ch == ' ') {
+                if (!inSpace) {
+                    collapsed.append(ch);
+                    inSpace = true;
+                }
+            } else {
+                collapsed.append(ch);
+                inSpace = false;
+            }
+            i = i + 1;
+        }
+        return collapsed.toString().trim();
     }
 
     @Override
