@@ -1,8 +1,14 @@
 # **rag-a-muffin**
 
+**Java IE — Write once. Think anywhere.**
+
+**By BraineousAI.**
+
 ### **Retrieval-Augmented Generation with the CGO reasoning engine**
 
 ![This is an image](parallax-image.jpg)
+
+CGO is a Java IE component by BraineousAI.
 
 **CGO (Causal Graph Orchestrator)** is a **deterministic reasoning engine** designed to sit inside modern RAG pipelines and agentic systems.  
 Where LLMs provide language understanding, CGO provides:
